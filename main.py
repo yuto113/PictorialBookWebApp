@@ -10,11 +10,12 @@ from zoneinfo import ZoneInfo
 import shutil
 from header import Header
 from footer import Footer
-
-# データベース設定
-engine = create_engine(config.SQLALCHEMY_DATABASE_URI)
-Session = sessionmaker(bind=engine)
-db_session = Session()
+from main_view import MainView
+from auth import Auth
+from friends import Friends
+from dates import Dates
+from chat import ChatSystem
+from db import db_session, engine
 
 # グローバル変数でバージョン情報を管理
 app_verj = "ver.1.0"
@@ -24,32 +25,15 @@ db_path = config.SQLALCHEMY_DATABASE_URI.replace('sqlite:///', '')
 if not os.path.exists(db_path):
     db.metadata.create_all(engine)
 
-class Header:
-    def __init__(self, parent, app):
-        self.app = app
-        self.frame = tk.Frame(parent, bg="white", relief="raised", bd=2)
-        self.update_header()
-
-    def update_header(self):
-        # 既存のウィジェットを削除
-        for widget in self.frame.winfo_children():
-            widget.destroy()
-        tk.Label(self.frame, text="図鑑", font=("Arial", 18, "bold"), fg="#ff6b6b", bg="white").pack(side=tk.LEFT, padx=10)
-        tk.Label(self.frame, text="オンライン図鑑", font=("Arial", 12), fg="gray", bg="white").pack(side=tk.LEFT)
-        if self.app.current_user:
-            tk.Label(self.frame, text=f"ようこそ、{self.app.current_user.name} さん", bg="white", font=("Arial", 10)).pack(side=tk.RIGHT, padx=10)
-            tk.Button(self.frame, text="アップロード", command=self.app.open_upload, bg="#ff6b6b", fg="white", font=("Arial", 10)).pack(side=tk.RIGHT, padx=5)
-            tk.Button(self.frame, text="フレンド検索", command=self.app.open_friend_search, bg="#ff6b6b", fg="white", font=("Arial", 10)).pack(side=tk.RIGHT, padx=5)
-            tk.Button(self.frame, text="フレンドリスト", command=self.app.open_friends, bg="#ff6b6b", fg="white", font=("Arial", 10)).pack(side=tk.RIGHT, padx=5)
-            if self.app.current_user.id == 2:
-                tk.Button(self.frame, text="ユーザ一覧", command=self.app.open_users, bg="#ff6b6b", fg="white", font=("Arial", 10)).pack(side=tk.RIGHT, padx=5)
-            tk.Button(self.frame, text="アカウント設定", command=self.app.open_reveal, bg="#ff6b6b", fg="white", font=("Arial", 10)).pack(side=tk.RIGHT, padx=5)
-        tk.Button(self.frame, text="ログアウト", command=self.app.logout, bg="#ff6b6b", fg="white", font=("Arial", 10)).pack(side=tk.RIGHT, padx=5)
 
 class Main:
     def __init__(self, parent, app):
         self.app = app
         self.frame = tk.Frame(parent, bg="#fff7f0")
+        self.auth = Auth(self)
+        self.friends = Friends(self)
+        self.dates = Dates(self)
+        self.chat = ChatSystem(self)
 
         # 検索バー
         search_frame = tk.Frame(self.frame, bg="#fff7f0")
@@ -102,28 +86,6 @@ class Main:
             likes = db_session.query(Like).filter_by(date_id=d.id).count()
             self.date_tree.insert("", tk.END, values=(d.name, d.place, d.subject, likes))
 
-class Footer:
-    def __init__(self, parent, app):
-        self.app = app
-        self.frame = tk.Frame(parent, bg="#fff7f0")
-        tk.Button(self.frame, text="いいね", command=self.app.like_date, bg="#ff6b6b", fg="white", font=("Arial", 12)).pack(pady=5)
-    def like_date(self):
-        selected = self.app.main.date_tree.selection()
-        if selected:
-            item = self.app.main.date_tree.item(selected)
-            date_name = item['values'][0]
-            date_obj = db_session.query(Date).filter_by(name=date_name).first()
-            if date_obj:
-                existing_like = db_session.query(Like).filter_by(user_id=self.app.current_user.id, date_id=date_obj.id).first()
-                if not existing_like:
-                    new_like = Like(user_id=self.app.current_user.id, date_id=date_obj.id)
-                    db_session.add(new_like)
-                    date_obj.goodpoint += 1
-                    db_session.commit()
-                    messagebox.showinfo("成功", "いいねしました！")
-                    self.app.main.load_dates()
-                else:
-                    messagebox.showinfo("情報", "すでにいいねしています")
 class PictorialBookApp:
     def __init__(self, root):
         self.root = root
@@ -548,29 +510,6 @@ class PictorialBookApp:
             for d in dates:
                 likes = db_session.query(Like).filter_by(date_id=d.id).count()
                 self.date_tree.insert("", tk.END, values=(d.name, d.place, d.subject, likes))
-
-    def search_dates(self):
-        search = self.search_entry.get()
-        self.date_tree.delete(*self.date_tree.get_children())
-        query = db_session.query(Date)
-        if search:
-            query = query.filter(or_(Date.place.like(f"%{search}%"), Date.subject.like(f"%{search}%"), Date.name.like(f"%{search}%")))
-        dates = query.all()
-        for d in dates:
-            likes = db_session.query(Like).filter_by(date_id=d.id).count()
-            self.date_tree.insert("", tk.END, values=(d.name, d.place, d.subject, likes))
-
-    def filter_dates(self):
-        self.date_tree.delete(*self.date_tree.get_children())
-        query = db_session.query(Date)
-        if self.ev_var.get():
-            query = query.filter(Date.user_id != 2)
-        if self.ki_var.get():
-            query = query.filter(Date.user_id == 2)
-        dates = query.all()
-        for d in dates:
-            likes = db_session.query(Like).filter_by(date_id=d.id).count()
-            self.date_tree.insert("", tk.END, values=(d.name, d.place, d.subject, likes))
 
     def search_dates(self):
         search = self.search_entry.get()
