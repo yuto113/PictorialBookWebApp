@@ -17,7 +17,7 @@ from dates import Dates
 from chat import ChatSystem
 from db import db_session, engine
 
-# グローバル変数でバージョン情報を管理
+# グローバル変数でバージョン情報を管理_
 app_verj = "ver.1.0"
 
 # データベース初期化
